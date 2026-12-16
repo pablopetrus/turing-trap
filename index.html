@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Turing Trap — From 1936 Tape to Stanford HAI</title>
+  <style>
+    :root {
+      --bg: #fbfaf7;
+      --surface: #ffffff;
+      --ink: #141413;
+      --muted: #64635e;
+      --border: #e6e2d8;
+      --accent: #8c1515; /* Stanford cardinal */
+      --accent-soft: #f9ecec;
+      --yc: #ff6600; /* Subtle YC nod */
+      --ok: #1b6e3c;
+      --ok-soft: #eaf5ee;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --serif: "Georgia", "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 600;
+      line-height: 1.15;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 17px;
+      margin: 0;
+      max-width: 65ch;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    select, input[type="text"] {
+      font-family: var(--mono);
+      font-size: 14px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--ink);
+      min-width: 180px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    button.action {
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    button.action.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.action:hover { opacity: 0.9; }
+
+    .tape-wrap {
+      overflow-x: auto;
+      padding: 16px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .tape {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      min-width: max-content;
+      padding: 0 12px;
+    }
+
+    .cell {
+      width: 40px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      position: relative;
+    }
+
+    .cell.head {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(140, 21, 21, 0.12);
+    }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge.accept { background: var(--ok-soft); color: var(--ok); }
+    .badge.reject { background: var(--accent-soft); color: var(--accent); }
+    .badge.running { background: #f2efe8; color: var(--ink); }
+
+    .hierarchy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .tier {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      background: var(--bg);
+    }
+
+    .tier h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      font-family: var(--mono);
+    }
+
+    .tier p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .trap-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 20px 0;
+    }
+
+    @media (max-width: 640px) {
+      .trap-grid { grid-template-columns: 1fr; }
+    }
+
+    .trap-col {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+    }
+
+    .trap-col.imitation { border-top: 3px solid var(--accent); }
+    .trap-col.augmentation { border-top: 3px solid var(--yc); }
+
+    .trap-col h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .trap-col p, .trap-col li {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .essay-quote {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 18px;
+      border-left: 3px solid var(--accent);
+      padding-left: 16px;
+      margin: 20px 0;
+      color: var(--ink);
+    }
+
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="eyebrow">UGR Modelos de Computación (Tema 7) × Stanford HAI</div>
+      <h1>The Turing Machine &amp; The Turing Trap</h1>
+      <p class="subtitle">
+        A minimal sandbox built out of curiosity after studying formal languages:
+        from Alan Turing's 1936 tape to Erik Brynjolfsson's warning on human-like AI.
+      </p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="machine">01 / The Machine (1936)</button>
+      <button class="tab-btn" data-tab="trap">02 / The Turing Trap (Stanford)</button>
+    </div>
+
+    <section id="panel-machine" class="panel active">
+      <div class="card">
+        <div class="controls">
+          <label>
+            Machine
+            <select id="machine-select">
+              <option value="0n1n2n">L = {0ⁿ1ⁿ2ⁿ | n ≥ 1} (Tema 7)</option>
+              <option value="binary_increment">Binary Increment (+1)</option>
+              <option value="palindrome">Binary Palindrome</option>
+            </select>
+          </label>
+          <label>
+            Input Tape
+            <input id="tape-input" type="text" value="001122" maxlength="256" spellcheck="false" />
+          </label>
+          <div class="btn-row">
+            <button class="action" id="btn-reset">Reset</button>
+            <button class="action" id="btn-step">Step</button>
+            <button class="action primary" id="btn-run">Run</button>
+          </div>
+        </div>
+
+        <div class="tape-wrap">
+          <div id="tape" class="tape"></div>
+        </div>
+
+        <div class="status-bar">
+          <div>State: <strong id="state-label">q0</strong> &middot; Step: <strong id="step-label">0</strong></div>
+          <span id="status-badge" class="badge running">READY</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Why this matters in Modelos de Computación:</strong>
+        <div class="hierarchy-grid">
+          <div class="tier">
+            <h3>1. DFA (Regular)</h3>
+            <p>Finite memory. Cannot even count <code>0ⁿ1ⁿ</code> because states are bounded.</p>
+          </div>
+          <div class="tier">
+            <h3>2. PDA (Context-Free)</h3>
+            <p>One stack. Solves <code>0ⁿ1ⁿ</code>, but fails on <code>0ⁿ1ⁿ2ⁿ</code>.</p>
+          </div>
+          <div class="tier">
+            <h3>3. Turing Machine</h3>
+            <p>Unbounded tape + R/W head. Solves <code>0ⁿ1ⁿ2ⁿ</code> — universal computation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-trap" class="panel">
+      <div class="card">
+        <blockquote class="essay-quote">
+          “When AI is focused on automating human labor rather than augmenting it,
+          it creates a trap: workers lose bargaining power, and we miss out on
+          solving problems humans could never solve alone.”
+          <br /><small style="font-style: normal; color: var(--muted);">— Inspired by Erik Brynjolfsson, <em>The Turing Trap</em> (Stanford HAI, 2022)</small>
+        </blockquote>
+
+        <p>
+          In 1950, Alan Turing proposed the <em>Imitation Game</em>: can a machine pass as human?
+          That benchmark shaped 70 years of AI research — and accidentally nudged founders
+          and researchers toward building <strong>substitutes</strong> instead of <strong>tools</strong>.
+        </p>
+
+        <div class="trap-grid">
+          <div class="trap-col imitation">
+            <h3>The Trap: Human Imitation</h3>
+            <ul>
+              <li>Goal: Pass the Turing Test by mimicking average human output.</li>
+              <li>Economics: Competes directly with human labor; zero-sum.</li>
+              <li>Ceiling: Limited to what humans already know how to do.</li>
+            </ul>
+          </div>
+          <div class="trap-col augmentation">
+            <h3>The Exit: Augmentation</h3>
+            <ul>
+              <li>Goal: Expand the frontier of what humans + machines compute together.</li>
+              <li>Economics: High leverage; creates new markets &amp; capabilities.</li>
+              <li>YC Founder Lens: Make something people couldn't do before, not just a cheaper clone.</li>
+            </ul>
+          </div>
+        </div>
+
+        <label style="margin-top: 16px;">
+          Explore a scenario:
+          <select id="scenario-select">
+            <option value="code">Software Engineering</option>
+            <option value="medicine">Medical Diagnostics</option>
+            <option value="research">Scientific Discovery</option>
+          </select>
+        </label>
+        <p id="scenario-output" style="margin-top: 12px; font-size: 14px; color: var(--ink);"></p>
+      </div>
+    </section>
+
+    <footer>
+      <span>Built after UGR Modelos de Computación (2026/27)</span>
+      <span><a href="https://github.com/pablopetrus/turing-trap" target="_blank" rel="noopener" style="color: inherit;">github.com/pablopetrus/turing-trap</a></span>
+    </footer>
+  </div>
+
+  <script>
+    const BLANK = "_";
+
+    const MACHINES = {
+      "0n1n2n": {
+        defaultInput: "001122",
+        start: "q0",
+        accept: new Set(["q_accept"]),
+        transitions: {
+          "q0,0": ["q1", "X", "R"],
+          "q0,Y": ["q4", "Y", "R"],
+          "q1,0": ["q1", "0", "R"],
+          "q1,Y": ["q1", "Y", "R"],
+          "q1,1": ["q2", "Y", "R"],
+          "q2,1": ["q2", "1", "R"],
+          "q2,Z": ["q2", "Z", "R"],
+          "q2,2": ["q3", "Z", "L"],
+          "q3,0": ["q3", "0", "L"],
+          "q3,1": ["q3", "1", "L"],
+          "q3,Y": ["q3", "Y", "L"],
+          "q3,Z": ["q3", "Z", "L"],
+          "q3,X": ["q0", "X", "R"],
+          "q4,Y": ["q4", "Y", "R"],
+          "q4,Z": ["q4", "Z", "R"],
+          "q4,_": ["q_accept", "_", "S"]
+        }
+      },
+      "binary_increment": {
+        defaultInput: "1011",
+        start: "q_right",
+        accept: new Set(["q_accept"]),
+        transitions: {
+          "q_right,0": ["q_right", "0", "R"],
+          "q_right,1": ["q_right", "1", "R"],
+          "q_right,_": ["q_add", "_", "L"],
+          "q_add,0": ["q_accept", "1", "S"],
+          "q_add,1": ["q_add", "0", "L"],
+          "q_add,_": ["q_accept", "1", "S"]
+        }
+      },
+      "palindrome": {
+        defaultInput: "1001",
+        start: "q0",
+        accept: new Set(["q_accept"]),
+        transitions: {
+          "q0,_": ["q_accept", "_", "S"],
+          "q0,0": ["q_find_0", "_", "R"],
+          "q0,1": ["q_find_1", "_", "R"],
+          "q_find_0,0": ["q_find_0", "0", "R"],
+          "q_find_0,1": ["q_find_0", "1", "R"],
+          "q_find_0,_": ["q_check_0", "_", "L"],
+          "q_find_1,0": ["q_find_1", "0", "R"],
+          "q_find_1,1": ["q_find_1", "1", "R"],
+          "q_find_1,_": ["q_check_1", "_", "L"],
+          "q_check_0,_": ["q_accept", "_", "S"],
+          "q_check_0,0": ["q_rewind", "_", "L"],
+          "q_check_1,_": ["q_accept", "_", "S"],
+          "q_check_1,1": ["q_rewind", "_", "L"],
+          "q_rewind,0": ["q_rewind", "0", "L"],
+          "q_rewind,1": ["q_rewind", "1", "L"],
+          "q_rewind,_": ["q0", "_", "R"]
+        }
+      }
+    };
+
+    const SCENARIOS = {
+      code: "Trap: 'Replace junior devs with an autocomplete bot.' Augmentation: 'Give one founder the leverage of a 20-person engineering team with formal verification & rapid iteration.'",
+      medicine: "Trap: 'Mimic a radiologist reading the same X-rays cheaper.' Augmentation: 'Detect cellular patterns invisible to the human eye so doctors design new treatments.'",
+      research: "Trap: 'Summarize existing papers faster.' Augmentation: 'Fold every known protein (AlphaFold) and let biologists ask questions that were previously uncomputable.'"
+    };
+
+    let sim = null;
+    let timer = null;
+
+    function initSim() {
+      stopTimer();
+      const key = document.getElementById("machine-select").value;
+      const spec = MACHINES[key];
+      const input = document.getElementById("tape-input").value.trim();
+      const tape = new Map();
+      for (let i = 0; i < input.length; i++) tape.set(i, input[i]);
+
+      sim = {
+        spec,
+        tape,
+        head: 0,
+        state: spec.start,
+        step: 0,
+        done: false,
+        accepted: false
+      };
+      render();
+    }
+
+    function stepSim() {
+      if (!sim || sim.done) return false;
+      if (sim.spec.accept.has(sim.state)) {
+        sim.done = true;
+        sim.accepted = true;
+        render();
+        return false;
+      }
+      const read = sim.tape.get(sim.head) ?? BLANK;
+      const action = sim.spec.transitions[`${sim.state},${read}`];
+      if (!action) {
+        sim.done = true;
+        sim.accepted = false;
+        render();
+        return false;
+      }
+      const [nextState, writeSym, move] = action;
+      sim.tape.set(sim.head, writeSym);
+      if (move === "R") sim.head += 1;
+      else if (move === "L") sim.head -= 1;
+      sim.state = nextState;
+      sim.step += 1;
+
+      if (sim.spec.accept.has(sim.state)) {
+        sim.done = true;
+        sim.accepted = true;
+      } else if (sim.step >= 400) {
+        sim.done = true;
+        sim.accepted = false;
+      }
+      render();
+      return !sim.done;
+    }
+
+    function stopTimer() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function render() {
+      const tapeEl = document.getElementById("tape");
+      tapeEl.replaceChildren();
+
+      const keys = Array.from(sim.tape.keys());
+      keys.push(sim.head);
+      const minI = Math.min(...keys, 0) - 1;
+      const maxI = Math.max(...keys, 5) + 1;
+
+      for (let i = minI; i <= maxI; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (i === sim.head ? " head" : "");
+        cell.textContent = sim.tape.get(i) ?? BLANK;
+        tapeEl.appendChild(cell);
+      }
+
+      document.getElementById("state-label").textContent = sim.state;
+      document.getElementById("step-label").textContent = String(sim.step);
+
+      const badge = document.getElementById("status-badge");
+      if (!sim.done) {
+        badge.className = "badge running";
+        badge.textContent = sim.step === 0 ? "READY" : "RUNNING";
+      } else if (sim.accepted) {
+        badge.className = "badge accept";
+        badge.textContent = "ACCEPT";
+      } else {
+        badge.className = "badge reject";
+        badge.textContent = "REJECT";
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    document.getElementById("machine-select").addEventListener("change", (e) => {
+      document.getElementById("tape-input").value = MACHINES[e.target.value].defaultInput;
+      initSim();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", initSim);
+    document.getElementById("btn-step").addEventListener("click", () => {
+      stopTimer();
+      stepSim();
+    });
+    document.getElementById("btn-run").addEventListener("click", () => {
+      if (sim.done) initSim();
+      stopTimer();
+      timer = setInterval(() => {
+        if (!stepSim()) stopTimer();
+      }, 90);
+    });
+
+    const scenarioSelect = document.getElementById("scenario-select");
+    const scenarioOut = document.getElementById("scenario-output");
+    function updateScenario() {
+      scenarioOut.textContent = SCENARIOS[scenarioSelect.value];
+    }
+    scenarioSelect.addEventListener("change", updateScenario);
+    updateScenario();
+
+    initSim();
+  </script>
+</body>
+</html>
